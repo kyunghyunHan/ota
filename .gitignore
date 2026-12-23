@@ -1,3 +1,26 @@
-/target
-/*.json
-/assets
+# CMake out-of-source builds (root and independent modules)
+/build/
+/build-*/
+/*/build/
+/*/build-*/
+/cmake-build-*/
+/*/cmake-build-*/
+
+# Accidental in-source CMake outputs
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+
+# Compiler outputs
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# OS metadata
+.DS_Store
