@@ -19,6 +19,7 @@
 ota/
 ├── README.md
 ├── CMakeLists.txt
+├── Makefile
 ├── .gitignore
 ├── AGENTS.md
 ├── 01_fsm/
@@ -71,6 +72,27 @@ done
 
 저장소 루트에서 실행합니다.
 
+Make는 C++17 컴파일러로 직접 빌드하며, 실행 파일은 루트의 `ota` 하나로 통일합니다.
+
+```bash
+make           # 전체를 순서대로 빌드, 마지막 23번의 ota 하나만 유지
+make 01-run    # 01_fsm 빌드 후 실행
+make 02-run    # 02_version_management 빌드 후 실행
+make 23-run    # 23_integrated_ota_manager 빌드 후 실행
+make 01-build  # 01_fsm만 빌드
+./ota          # 마지막으로 빌드한 모듈 실행
+make clean     # ota 삭제
+make help      # 사용법
+```
+
+`01-run`부터 `23-run`까지 지원하며, 실행 전에 해당 모듈을 `-o ota`로 다시 빌드합니다.
+다른 모듈로 바꾸면 같은 파일을 덮어씁니다. `make -j`를 사용해도 공유 출력은 순서대로 빌드합니다.
+현재 `01_fsm/` 안에 있다면 `cd ..`로 저장소 루트에 이동한 뒤 실행하세요.
+컴파일러는 `make CXX=clang++ 01-run`처럼 지정할 수 있습니다. Make 빌드에는 CMake가 필요하지 않습니다.
+
+기존 CMake 프로젝트도 별도로 사용할 수 있습니다. 아래 CMake 방식은 모듈별 실행 파일과
+중간 빌드 파일을 `build/` 안에 생성합니다. 단일 실행 파일만 원하면 위 Make 방식을 사용하세요.
+
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel
@@ -85,7 +107,8 @@ cmake --build build --target ota_23_integrated_ota_manager
 
 ## 모듈 목록 및 실행 방법
 
-아래 명령은 전체 빌드 후 저장소 루트에서 실행합니다.
+Make에서는 `make 01-run`부터 `make 23-run`까지 사용합니다.
+아래 표의 경로는 CMake 전체 빌드를 별도로 수행했을 때 사용하는 실행 경로입니다.
 
 | 모듈 | 학습 주제 | 실행 명령 |
 | --- | --- | --- |

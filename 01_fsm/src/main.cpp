@@ -1,9 +1,33 @@
 #include <iostream>
 
-int main() {
-    std::cout << "01_fsm: learning skeleton (TODO)\n";
-    // TODO: include/에 자료구조와 인터페이스를 정의하세요.
-    // TODO: Mock ECU와 실패 주입을 이용해 README의 기능을 구현하세요.
-    // TODO: tests/에 정상 및 실패 시나리오를 추가하세요.
-    return 0;
+enum class State {
+    IDLE,
+    CHECK_VERSION,
+    WAIT_EVENT
+};
+
+int main()
+{
+    State currentState = State::IDLE;
+
+    while (true) {
+        switch (currentState) {
+            case State::IDLE:
+                std::cout << "IDLE\n";
+
+                currentState = State::CHECK_VERSION;
+                break;
+
+            case State::CHECK_VERSION:
+                std::cout << "CHECK_VERSION\n";
+
+                currentState = State::WAIT_EVENT;
+                break;
+
+            case State::WAIT_EVENT:
+                std::cout << "WAIT_EVENT\n";
+
+                return 0;
+        }
+    }
 }

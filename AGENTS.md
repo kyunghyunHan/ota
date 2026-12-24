@@ -12,7 +12,9 @@
 
 - 각 모듈은 README.md, CMakeLists.txt, include/, src/main.cpp, tests/를 가진다.
 - 실행 타깃 이름은 ota_<디렉터리 이름>이다.
-- 전체 빌드: cmake -S . -B build && cmake --build build
+- 기본 Make 빌드: make (01~23 순차 컴파일, 루트의 ota 실행 파일 하나만 유지)
+- 모듈 실행: make 01-run ~ make 23-run (항상 해당 모듈을 -o ota로 다시 컴파일)
+- CMake 전체 빌드는 별도 선택 사항: cmake -S . -B build && cmake --build build
 - 독립 빌드: cmake -S <모듈> -B <모듈>/build
 - 단위 테스트는 tests/CMakeLists.txt에서 add_test()로 등록한다.
 - main을 제외한 구현을 라이브러리로 분리하여 테스트 및 23번 모듈과 공유한다.

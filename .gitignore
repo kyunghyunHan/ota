@@ -15,6 +15,7 @@ Testing/
 compile_commands.json
 
 # Compiler outputs
+/ota
 *.o
 *.obj
 *.a
