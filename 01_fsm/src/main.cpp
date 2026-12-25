@@ -3,31 +3,50 @@
 enum class State {
     IDLE,
     CHECK_VERSION,
-    WAIT_EVENT
+    WAIT_EVENT,
+    ERROR
 };
+
+enum class Event {
+    START,
+    CHECK_SUCCESS,
+    CHECK_FAIL
+};
+
+State transition(State state, Event event)
+{
+    switch (state) {
+
+        case State::IDLE:
+            if (event == Event::START)
+                return State::CHECK_VERSION;
+            break;
+
+        case State::CHECK_VERSION:
+            if (event == Event::CHECK_SUCCESS)
+                return State::WAIT_EVENT;
+
+            if (event == Event::CHECK_FAIL)
+                return State::ERROR;
+            break;
+
+        default:
+            break;
+    }
+
+    return state;
+}
 
 int main()
 {
-    State currentState = State::IDLE;
+    State state = State::IDLE;
 
-    while (true) {
-        switch (currentState) {
-            case State::IDLE:
-                std::cout << "IDLE\n";
+    state = transition(state, Event::START);
 
-                currentState = State::CHECK_VERSION;
-                break;
+    state = transition(state, Event::CHECK_SUCCESS);
 
-            case State::CHECK_VERSION:
-                std::cout << "CHECK_VERSION\n";
+    if (state == State::WAIT_EVENT)
+        std::cout << "WAIT_EVENT\n";
 
-                currentState = State::WAIT_EVENT;
-                break;
-
-            case State::WAIT_EVENT:
-                std::cout << "WAIT_EVENT\n";
-
-                return 0;
-        }
-    }
+    return 0;
 }
