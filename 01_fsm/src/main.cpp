@@ -20,130 +20,149 @@ struct VehicleStatus {
     bool batteryOK;
 };
 
-/* Entry Action */
-void onEntry(State state)
-{
-    switch (state) {
-        case State::IDLE:
-            std::cout << "[ENTRY] IDLE\n";
-            break;
+class OtaFSM {
 
-        case State::CHECK_VERSION:
-            std::cout << "[ENTRY] 버전 확인 시작\n";
-            break;
+private:
 
-        case State::WAIT_EVENT:
-            std::cout << "[ENTRY] 업데이트 알림 대기\n";
-            break;
+    State state_;
 
-        case State::INSTALL:
-            std::cout << "[ENTRY] 설치 준비\n";
-            break;
+    /* Entry Action */
+    void onEntry(State state)
+    {
+        switch (state) {
+            case State::IDLE:
+                std::cout << "[ENTRY] IDLE\n";
+                break;
 
-        case State::ERROR:
-            std::cout << "[ENTRY] 오류 처리\n";
-            break;
+            case State::CHECK_VERSION:
+                std::cout << "[ENTRY] 버전 확인 시작\n";
+                break;
+
+            case State::WAIT_EVENT:
+                std::cout << "[ENTRY] 업데이트 알림 대기\n";
+                break;
+
+            case State::INSTALL:
+                std::cout << "[ENTRY] 설치 준비\n";
+                break;
+
+            case State::ERROR:
+                std::cout << "[ENTRY] 오류 처리\n";
+                break;
+        }
     }
-}
 
-/* Exit Action */
-void onExit(State state)
-{
-    switch (state) {
-        case State::IDLE:
-            std::cout << "[EXIT] IDLE\n";
-            break;
+    /* Exit Action */
+    void onExit(State state)
+    {
+        switch (state) {
+            case State::IDLE:
+                std::cout << "[EXIT] IDLE\n";
+                break;
 
-        case State::CHECK_VERSION:
-            std::cout << "[EXIT] 버전 확인 종료\n";
-            break;
+            case State::CHECK_VERSION:
+                std::cout << "[EXIT] 버전 확인 종료\n";
+                break;
 
-        case State::WAIT_EVENT:
-            std::cout << "[EXIT] 알림 대기 종료\n";
-            break;
+            case State::WAIT_EVENT:
+                std::cout << "[EXIT] 알림 대기 종료\n";
+                break;
 
-        case State::INSTALL:
-            std::cout << "[EXIT] 설치 상태 종료\n";
-            break;
+            case State::INSTALL:
+                std::cout << "[EXIT] 설치 상태 종료\n";
+                break;
 
-        case State::ERROR:
-            std::cout << "[EXIT] 오류 상태 종료\n";
-            break;
+            case State::ERROR:
+                std::cout << "[EXIT] 오류 상태 종료\n";
+                break;
+        }
     }
-}
 
-/* 상태 변경 */
-void changeState(State& current, State next)
-{
-    if (current == next)
-        return;
+    /* 상태 변경 */
+    void changeState(State next)
+    {
+        if (state_ == next)
+            return;
 
-    onExit(current);
+        onExit(state_);
 
-    std::cout << "[TRANSITION] 상태 변경\n";
+        std::cout << "[TRANSITION] 상태 변경\n";
 
-    current = next;
+        state_ = next;
 
-    onEntry(current);
-}
+        onEntry(state_);
+    }
 
-/* FSM */
-void transition(State& state, Event event,
-                const VehicleStatus& vehicle)
-{
-    switch (state) {
+public:
 
-        case State::IDLE:
+    /* 생성자 */
+    OtaFSM() : state_(State::IDLE)
+    {
+        onEntry(state_);
+    }
 
-            if (event == Event::START) {
-                changeState(state, State::CHECK_VERSION);
-            }
-            break;
+    /* 현재 상태 조회 */
+    State getState() const
+    {
+        return state_;
+    }
 
-        case State::CHECK_VERSION:
+    /* 이벤트 처리 */
+    void transition(Event event,
+                    const VehicleStatus& vehicle)
+    {
+        switch (state_) {
 
-            if (event == Event::CHECK_SUCCESS) {
-                changeState(state, State::WAIT_EVENT);
-            }
-            else if (event == Event::CHECK_FAIL) {
-                changeState(state, State::ERROR);
-            }
-            break;
+            case State::IDLE:
 
-        case State::WAIT_EVENT:
-
-            if (event == Event::UPDATE_REQUEST) {
-
-                // Guard
-                if (vehicle.isStopped && vehicle.batteryOK) {
-
-                    changeState(state, State::INSTALL);
-
-                } else {
-                    std::cout << "UPDATE BLOCKED\n";
+                if (event == Event::START) {
+                    changeState(State::CHECK_VERSION);
                 }
-            }
-            break;
+                break;
 
-        case State::INSTALL:
-            break;
+            case State::CHECK_VERSION:
 
-        case State::ERROR:
-            break;
+                if (event == Event::CHECK_SUCCESS) {
+                    changeState(State::WAIT_EVENT);
+                }
+                else if (event == Event::CHECK_FAIL) {
+                    changeState(State::ERROR);
+                }
+                break;
+
+            case State::WAIT_EVENT:
+
+                if (event == Event::UPDATE_REQUEST) {
+
+                    if (vehicle.isStopped &&
+                        vehicle.batteryOK) {
+
+                        changeState(State::INSTALL);
+
+                    } else {
+                        std::cout << "UPDATE BLOCKED\n";
+                    }
+                }
+                break;
+
+            case State::INSTALL:
+                break;
+
+            case State::ERROR:
+                break;
+        }
     }
-}
+};
 
 int main()
 {
-    State state = State::IDLE;
+    OtaFSM fsm;
 
     VehicleStatus vehicle = {true, true};
 
-    onEntry(state);
-
-    transition(state, Event::START, vehicle);
-    transition(state, Event::CHECK_SUCCESS, vehicle);
-    transition(state, Event::UPDATE_REQUEST, vehicle);
+    fsm.transition(Event::START, vehicle);
+    fsm.transition(Event::CHECK_SUCCESS, vehicle);
+    fsm.transition(Event::UPDATE_REQUEST, vehicle);
 
     return 0;
 }
