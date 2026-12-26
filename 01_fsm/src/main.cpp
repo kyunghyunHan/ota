@@ -20,59 +20,93 @@ struct VehicleStatus {
     bool batteryOK;
 };
 
-/* Action 함수 */
-
-void checkVersion()
+/* Entry Action */
+void onEntry(State state)
 {
-    std::cout << "[ACTION] 버전 확인\n";
+    switch (state) {
+        case State::IDLE:
+            std::cout << "[ENTRY] IDLE\n";
+            break;
+
+        case State::CHECK_VERSION:
+            std::cout << "[ENTRY] 버전 확인 시작\n";
+            break;
+
+        case State::WAIT_EVENT:
+            std::cout << "[ENTRY] 업데이트 알림 대기\n";
+            break;
+
+        case State::INSTALL:
+            std::cout << "[ENTRY] 설치 준비\n";
+            break;
+
+        case State::ERROR:
+            std::cout << "[ENTRY] 오류 처리\n";
+            break;
+    }
 }
 
-void waitForEvent()
+/* Exit Action */
+void onExit(State state)
 {
-    std::cout << "[ACTION] 업데이트 알림 대기\n";
+    switch (state) {
+        case State::IDLE:
+            std::cout << "[EXIT] IDLE\n";
+            break;
+
+        case State::CHECK_VERSION:
+            std::cout << "[EXIT] 버전 확인 종료\n";
+            break;
+
+        case State::WAIT_EVENT:
+            std::cout << "[EXIT] 알림 대기 종료\n";
+            break;
+
+        case State::INSTALL:
+            std::cout << "[EXIT] 설치 상태 종료\n";
+            break;
+
+        case State::ERROR:
+            std::cout << "[EXIT] 오류 상태 종료\n";
+            break;
+    }
 }
 
-void prepareInstall()
+/* 상태 변경 */
+void changeState(State& current, State next)
 {
-    std::cout << "[ACTION] OTA 설치 준비\n";
-}
+    if (current == next)
+        return;
 
-void handleError()
-{
-    std::cout << "[ACTION] 오류 처리\n";
+    onExit(current);
+
+    std::cout << "[TRANSITION] 상태 변경\n";
+
+    current = next;
+
+    onEntry(current);
 }
 
 /* FSM */
-
-State transition(State state, Event event,
-                 const VehicleStatus& vehicle)
+void transition(State& state, Event event,
+                const VehicleStatus& vehicle)
 {
     switch (state) {
 
         case State::IDLE:
 
             if (event == Event::START) {
-
-                checkVersion(); // Action
-
-                return State::CHECK_VERSION;
+                changeState(state, State::CHECK_VERSION);
             }
             break;
 
         case State::CHECK_VERSION:
 
             if (event == Event::CHECK_SUCCESS) {
-
-                waitForEvent(); // Action
-
-                return State::WAIT_EVENT;
+                changeState(state, State::WAIT_EVENT);
             }
-
-            if (event == Event::CHECK_FAIL) {
-
-                handleError(); // Action
-
-                return State::ERROR;
+            else if (event == Event::CHECK_FAIL) {
+                changeState(state, State::ERROR);
             }
             break;
 
@@ -83,12 +117,11 @@ State transition(State state, Event event,
                 // Guard
                 if (vehicle.isStopped && vehicle.batteryOK) {
 
-                    prepareInstall(); // Action
+                    changeState(state, State::INSTALL);
 
-                    return State::INSTALL;
+                } else {
+                    std::cout << "UPDATE BLOCKED\n";
                 }
-
-                std::cout << "UPDATE BLOCKED\n";
             }
             break;
 
@@ -98,8 +131,6 @@ State transition(State state, Event event,
         case State::ERROR:
             break;
     }
-
-    return state;
 }
 
 int main()
@@ -108,11 +139,11 @@ int main()
 
     VehicleStatus vehicle = {true, true};
 
-    state = transition(state, Event::START, vehicle);
+    onEntry(state);
 
-    state = transition(state, Event::CHECK_SUCCESS, vehicle);
-
-    state = transition(state, Event::UPDATE_REQUEST, vehicle);
+    transition(state, Event::START, vehicle);
+    transition(state, Event::CHECK_SUCCESS, vehicle);
+    transition(state, Event::UPDATE_REQUEST, vehicle);
 
     return 0;
 }
