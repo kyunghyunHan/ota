@@ -20,6 +20,30 @@ struct VehicleStatus {
     bool batteryOK;
 };
 
+/* Action 함수 */
+
+void checkVersion()
+{
+    std::cout << "[ACTION] 버전 확인\n";
+}
+
+void waitForEvent()
+{
+    std::cout << "[ACTION] 업데이트 알림 대기\n";
+}
+
+void prepareInstall()
+{
+    std::cout << "[ACTION] OTA 설치 준비\n";
+}
+
+void handleError()
+{
+    std::cout << "[ACTION] 오류 처리\n";
+}
+
+/* FSM */
+
 State transition(State state, Event event,
                  const VehicleStatus& vehicle)
 {
@@ -28,7 +52,8 @@ State transition(State state, Event event,
         case State::IDLE:
 
             if (event == Event::START) {
-                std::cout << "IDLE -> CHECK_VERSION\n";
+
+                checkVersion(); // Action
 
                 return State::CHECK_VERSION;
             }
@@ -37,13 +62,15 @@ State transition(State state, Event event,
         case State::CHECK_VERSION:
 
             if (event == Event::CHECK_SUCCESS) {
-                std::cout << "CHECK_VERSION -> WAIT_EVENT\n";
+
+                waitForEvent(); // Action
 
                 return State::WAIT_EVENT;
             }
 
             if (event == Event::CHECK_FAIL) {
-                std::cout << "CHECK_VERSION -> ERROR\n";
+
+                handleError(); // Action
 
                 return State::ERROR;
             }
@@ -56,14 +83,12 @@ State transition(State state, Event event,
                 // Guard
                 if (vehicle.isStopped && vehicle.batteryOK) {
 
-                    std::cout << "UPDATE ALLOWED\n";
-                    std::cout << "WAIT_EVENT -> INSTALL\n";
+                    prepareInstall(); // Action
 
                     return State::INSTALL;
                 }
 
                 std::cout << "UPDATE BLOCKED\n";
-                std::cout << "WAIT_EVENT 유지\n";
             }
             break;
 
