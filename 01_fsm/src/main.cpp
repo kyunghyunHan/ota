@@ -12,7 +12,14 @@
 enum class State { IDLE, CHECK_VERSION, WAIT_EVENT, INSTALL, ERROR };
 
 /* 이벤트 정의 */
-enum class Event { START, CHECK_SUCCESS, CHECK_FAIL, UPDATE_REQUEST, TIMEOUT };
+enum class Event {
+  START,
+  CHECK_SUCCESS,
+  CHECK_FAIL,
+  UPDATE_REQUEST,
+  TIMEOUT,
+  RECOVERY
+};
 
 /* 차량 상태 */
 struct VehicleStatus {
@@ -149,11 +156,29 @@ class ErrorState : public IState {
 public:
   State getState() const override { return State::ERROR; }
 
-  void onEntry() override { std::cout << "[ENTRY] 오류 처리\n"; }
+  void onEntry() override {
+    std::cout << "[ENTRY] 오류 처리\n";
+    std::cout << "[ERROR] 오류 기록\n";
+    std::cout << "[ERROR] 자원 정리\n";
+    std::cout << "[ERROR] 복구 이벤트 대기\n";
+  }
 
   void onExit() override { std::cout << "[EXIT] 오류 상태 종료\n"; }
 
-  std::optional<State> handleEvent(Event, const VehicleStatus &) override {
+  std::optional<State> handleEvent(Event event,
+                                   const VehicleStatus &vehicle) override {
+
+    if (event == Event::RECOVERY) {
+
+      /* Recovery Guard Condition */
+      if (vehicle.isStopped && vehicle.batteryOK) {
+
+        return State::IDLE;
+      }
+
+      std::cout << "[RECOVERY] 복구 조건 불충족\n";
+    }
+
     return std::nullopt;
   }
 };
@@ -344,6 +369,13 @@ private:
 
       std::cout << "[ACTION] 버전 확인 시간 초과\n";
     }
+    if (from == State::ERROR && to == State::IDLE && event == Event::RECOVERY) {
+
+      retryCount_ = 0;
+
+      std::cout << "[RECOVERY] 재시도 횟수 초기화\n";
+      std::cout << "[RECOVERY] 오류 복구 완료\n";
+    }
   }
   bool executeRetry() {
     if (retryCount_ >= MAX_RETRY) {
@@ -412,16 +444,34 @@ int main() {
 
       fsm.transition(event.value(), vehicle);
 
-      // 테스트 프로그램 종료 조건
-      if (fsm.getState() == State::ERROR || fsm.getState() == State::INSTALL) {
+      if (fsm.getState() == State::INSTALL) {
 
         eventQueue.stop();
       }
     }
   });
 
-  std::thread producer([&]() { eventQueue.push(Event::START); });
+  std::thread producer([&]() {
+    /* 최초 버전 확인 */
+    eventQueue.push(Event::START);
 
+    /* 재시도 모두 실패할 때까지 대기 */
+    std::this_thread::sleep_for(std::chrono::seconds(22));
+
+    /* 오류 복구 */
+    eventQueue.push(Event::RECOVERY);
+
+    /* 다시 시작 */
+    eventQueue.push(Event::START);
+
+    /* 이번에는 정상 응답 */
+    std::this_thread::sleep_for(std::chrono::seconds(2));
+
+    eventQueue.push(Event::CHECK_SUCCESS);
+
+    /* 업데이트 요청 */
+    eventQueue.push(Event::UPDATE_REQUEST);
+  });
   producer.join();
   consumer.join();
 
