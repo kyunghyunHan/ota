@@ -264,6 +264,10 @@ private:
   std::unique_ptr<IState> currentState_;
 
   TimerManager timer_;
+
+  int retryCount_ = 0;
+
+  static constexpr int MAX_RETRY = 3;
   std::unique_ptr<IState> createState(State state) {
     switch (state) {
 
@@ -312,6 +316,8 @@ private:
     /* 새로운 상태 타이머 시작 */
     if (next == State::CHECK_VERSION) {
 
+      retryCount_ = 0;
+
       timer_.start(std::chrono::seconds(5));
     }
   }
@@ -339,6 +345,29 @@ private:
       std::cout << "[ACTION] 버전 확인 시간 초과\n";
     }
   }
+  bool executeRetry() {
+    if (retryCount_ >= MAX_RETRY) {
+
+      std::cout << "[RETRY] 최대 재시도 횟수 초과\n";
+
+      return false;
+    }
+
+    retryCount_++;
+
+    std::cout << "[RETRY] " << retryCount_ << "/" << MAX_RETRY << "\n";
+
+    /* 기존 타이머 종료 */
+    timer_.stop();
+
+    /* 버전 확인 재요청 (현재는 로그로 대체) */
+    std::cout << "[RETRY] 버전 확인 재요청\n";
+
+    /* 타이머 재시작 */
+    timer_.start(std::chrono::seconds(5));
+
+    return true;
+  }
 
 public:
   OtaFSM(EventQueue &eventQueue)
@@ -349,42 +378,52 @@ public:
   State getState() const { return currentState_->getState(); }
 
   void transition(Event event, const VehicleStatus &vehicle) {
+    /* CHECK_VERSION 재시도 처리 */
+    if (currentState_->getState() == State::CHECK_VERSION) {
+
+      if (event == Event::CHECK_FAIL || event == Event::TIMEOUT) {
+
+        if (executeRetry()) {
+          return;
+        }
+      }
+
+      if (event == Event::CHECK_SUCCESS) {
+        retryCount_ = 0;
+      }
+    }
+
     auto nextState = currentState_->handleEvent(event, vehicle);
 
     if (nextState.has_value()) {
+
       changeState(nextState.value(), event);
     }
   }
 };
-int main()
-{
-    EventQueue eventQueue;
-    OtaFSM fsm(eventQueue);
+int main() {
+  EventQueue eventQueue;
+  OtaFSM fsm(eventQueue);
 
-    VehicleStatus vehicle = {true, true};
+  VehicleStatus vehicle = {true, true};
 
-    std::thread consumer([&]() {
+  std::thread consumer([&]() {
+    while (auto event = eventQueue.pop()) {
 
-        while (auto event = eventQueue.pop()) {
+      fsm.transition(event.value(), vehicle);
 
-            fsm.transition(event.value(), vehicle);
+      // 테스트 프로그램 종료 조건
+      if (fsm.getState() == State::ERROR || fsm.getState() == State::INSTALL) {
 
-            // 테스트 프로그램 종료 조건
-            if (fsm.getState() == State::ERROR ||
-                fsm.getState() == State::INSTALL) {
+        eventQueue.stop();
+      }
+    }
+  });
 
-                eventQueue.stop();
-            }
-        }
-    });
+  std::thread producer([&]() { eventQueue.push(Event::START); });
 
-    std::thread producer([&]() {
+  producer.join();
+  consumer.join();
 
-        eventQueue.push(Event::START);
-    });
-
-    producer.join();
-    consumer.join();
-
-    return 0;
+  return 0;
 }
