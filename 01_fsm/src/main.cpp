@@ -1,5 +1,9 @@
 #include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
 
+/* 상태 정의 */
 enum class State {
     IDLE,
     CHECK_VERSION,
@@ -8,6 +12,7 @@ enum class State {
     ERROR
 };
 
+/* 이벤트 정의 */
 enum class Event {
     START,
     CHECK_SUCCESS,
@@ -15,144 +20,292 @@ enum class Event {
     UPDATE_REQUEST
 };
 
+/* 차량 상태 */
 struct VehicleStatus {
     bool isStopped;
     bool batteryOK;
 };
 
+
+/* =========================================
+   State Interface
+   ========================================= */
+
+class IState {
+
+public:
+
+    virtual ~IState() = default;
+
+    virtual State getState() const = 0;
+
+    virtual void onEntry() = 0;
+
+    virtual void onExit() = 0;
+
+    virtual std::optional<State> handleEvent(
+        Event event,
+        const VehicleStatus& vehicle
+    ) = 0;
+};
+
+
+/* =========================================
+   IDLE State
+   ========================================= */
+
+class IdleState : public IState {
+
+public:
+
+    State getState() const override
+    {
+        return State::IDLE;
+    }
+
+    void onEntry() override
+    {
+        std::cout << "[ENTRY] IDLE\n";
+    }
+
+    void onExit() override
+    {
+        std::cout << "[EXIT] IDLE\n";
+    }
+
+    std::optional<State> handleEvent(
+        Event event,
+        const VehicleStatus&) override
+    {
+        if (event == Event::START) {
+            return State::CHECK_VERSION;
+        }
+
+        return std::nullopt;
+    }
+};
+
+
+/* =========================================
+   CHECK_VERSION State
+   ========================================= */
+
+class CheckVersionState : public IState {
+
+public:
+
+    State getState() const override
+    {
+        return State::CHECK_VERSION;
+    }
+
+    void onEntry() override
+    {
+        std::cout << "[ENTRY] 버전 확인 시작\n";
+    }
+
+    void onExit() override
+    {
+        std::cout << "[EXIT] 버전 확인 종료\n";
+    }
+
+    std::optional<State> handleEvent(
+        Event event,
+        const VehicleStatus&) override
+    {
+        if (event == Event::CHECK_SUCCESS) {
+            return State::WAIT_EVENT;
+        }
+
+        if (event == Event::CHECK_FAIL) {
+            return State::ERROR;
+        }
+
+        return std::nullopt;
+    }
+};
+
+
+/* =========================================
+   WAIT_EVENT State
+   ========================================= */
+
+class WaitEventState : public IState {
+
+public:
+
+    State getState() const override
+    {
+        return State::WAIT_EVENT;
+    }
+
+    void onEntry() override
+    {
+        std::cout << "[ENTRY] 업데이트 알림 대기\n";
+    }
+
+    void onExit() override
+    {
+        std::cout << "[EXIT] 알림 대기 종료\n";
+    }
+
+    std::optional<State> handleEvent(
+        Event event,
+        const VehicleStatus& vehicle) override
+    {
+        if (event == Event::UPDATE_REQUEST) {
+
+            /* Guard Condition */
+            if (vehicle.isStopped &&
+                vehicle.batteryOK) {
+
+                return State::INSTALL;
+            }
+
+            std::cout << "UPDATE BLOCKED\n";
+        }
+
+        return std::nullopt;
+    }
+};
+
+
+/* =========================================
+   INSTALL State
+   ========================================= */
+
+class InstallState : public IState {
+
+public:
+
+    State getState() const override
+    {
+        return State::INSTALL;
+    }
+
+    void onEntry() override
+    {
+        std::cout << "[ENTRY] 설치 준비\n";
+    }
+
+    void onExit() override
+    {
+        std::cout << "[EXIT] 설치 상태 종료\n";
+    }
+
+    std::optional<State> handleEvent(
+        Event,
+        const VehicleStatus&) override
+    {
+        return std::nullopt;
+    }
+};
+
+
+/* =========================================
+   ERROR State
+   ========================================= */
+
+class ErrorState : public IState {
+
+public:
+
+    State getState() const override
+    {
+        return State::ERROR;
+    }
+
+    void onEntry() override
+    {
+        std::cout << "[ENTRY] 오류 처리\n";
+    }
+
+    void onExit() override
+    {
+        std::cout << "[EXIT] 오류 상태 종료\n";
+    }
+
+    std::optional<State> handleEvent(
+        Event,
+        const VehicleStatus&) override
+    {
+        return std::nullopt;
+    }
+};
+
+
+
 class OtaFSM {
 
 private:
 
-    State state_;
+    std::unique_ptr<IState> currentState_;
 
-    /* Entry Action */
-    void onEntry(State state)
+    std::unique_ptr<IState> createState(State state)
     {
         switch (state) {
+
             case State::IDLE:
-                std::cout << "[ENTRY] IDLE\n";
-                break;
+                return std::make_unique<IdleState>();
 
             case State::CHECK_VERSION:
-                std::cout << "[ENTRY] 버전 확인 시작\n";
-                break;
+                return std::make_unique<CheckVersionState>();
 
             case State::WAIT_EVENT:
-                std::cout << "[ENTRY] 업데이트 알림 대기\n";
-                break;
+                return std::make_unique<WaitEventState>();
 
             case State::INSTALL:
-                std::cout << "[ENTRY] 설치 준비\n";
-                break;
+                return std::make_unique<InstallState>();
 
             case State::ERROR:
-                std::cout << "[ENTRY] 오류 처리\n";
-                break;
+                return std::make_unique<ErrorState>();
         }
+
+        throw std::invalid_argument("Invalid state");
     }
 
-    /* Exit Action */
-    void onExit(State state)
-    {
-        switch (state) {
-            case State::IDLE:
-                std::cout << "[EXIT] IDLE\n";
-                break;
-
-            case State::CHECK_VERSION:
-                std::cout << "[EXIT] 버전 확인 종료\n";
-                break;
-
-            case State::WAIT_EVENT:
-                std::cout << "[EXIT] 알림 대기 종료\n";
-                break;
-
-            case State::INSTALL:
-                std::cout << "[EXIT] 설치 상태 종료\n";
-                break;
-
-            case State::ERROR:
-                std::cout << "[EXIT] 오류 상태 종료\n";
-                break;
-        }
-    }
-
-    /* 상태 변경 */
     void changeState(State next)
     {
-        if (state_ == next)
+        if (currentState_->getState() == next)
             return;
 
-        onExit(state_);
+        auto nextState = createState(next);
+
+        currentState_->onExit();
 
         std::cout << "[TRANSITION] 상태 변경\n";
 
-        state_ = next;
+        currentState_ = std::move(nextState);
 
-        onEntry(state_);
+        currentState_->onEntry();
     }
 
 public:
 
-    /* 생성자 */
-    OtaFSM() : state_(State::IDLE)
+    OtaFSM()
+        : currentState_(createState(State::IDLE))
     {
-        onEntry(state_);
+        currentState_->onEntry();
     }
 
-    /* 현재 상태 조회 */
     State getState() const
     {
-        return state_;
+        return currentState_->getState();
     }
 
-    /* 이벤트 처리 */
-    void transition(Event event,
-                    const VehicleStatus& vehicle)
+    void transition(
+        Event event,
+        const VehicleStatus& vehicle)
     {
-        switch (state_) {
+        auto nextState =
+            currentState_->handleEvent(event, vehicle);
 
-            case State::IDLE:
-
-                if (event == Event::START) {
-                    changeState(State::CHECK_VERSION);
-                }
-                break;
-
-            case State::CHECK_VERSION:
-
-                if (event == Event::CHECK_SUCCESS) {
-                    changeState(State::WAIT_EVENT);
-                }
-                else if (event == Event::CHECK_FAIL) {
-                    changeState(State::ERROR);
-                }
-                break;
-
-            case State::WAIT_EVENT:
-
-                if (event == Event::UPDATE_REQUEST) {
-
-                    if (vehicle.isStopped &&
-                        vehicle.batteryOK) {
-
-                        changeState(State::INSTALL);
-
-                    } else {
-                        std::cout << "UPDATE BLOCKED\n";
-                    }
-                }
-                break;
-
-            case State::INSTALL:
-                break;
-
-            case State::ERROR:
-                break;
+        if (nextState.has_value()) {
+            changeState(nextState.value());
         }
     }
 };
+
 
 int main()
 {
@@ -161,7 +314,9 @@ int main()
     VehicleStatus vehicle = {true, true};
 
     fsm.transition(Event::START, vehicle);
+
     fsm.transition(Event::CHECK_SUCCESS, vehicle);
+
     fsm.transition(Event::UPDATE_REQUEST, vehicle);
 
     return 0;
