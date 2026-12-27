@@ -1,3 +1,4 @@
+#include <chrono>
 #include <condition_variable>
 #include <iostream>
 #include <memory>
@@ -11,7 +12,7 @@
 enum class State { IDLE, CHECK_VERSION, WAIT_EVENT, INSTALL, ERROR };
 
 /* 이벤트 정의 */
-enum class Event { START, CHECK_SUCCESS, CHECK_FAIL, UPDATE_REQUEST };
+enum class Event { START, CHECK_SUCCESS, CHECK_FAIL, UPDATE_REQUEST, TIMEOUT };
 
 /* 차량 상태 */
 struct VehicleStatus {
@@ -81,6 +82,9 @@ public:
     }
 
     if (event == Event::CHECK_FAIL) {
+      return State::ERROR;
+    }
+    if (event == Event::TIMEOUT) {
       return State::ERROR;
     }
 
@@ -271,6 +275,11 @@ private:
 
       std::cout << "[ACTION] 업데이트 승인 기록\n";
     }
+    if (from == State::CHECK_VERSION && to == State::ERROR &&
+        event == Event::TIMEOUT) {
+
+      std::cout << "[ACTION] 버전 확인 시간 초과\n";
+    }
   }
 
 public:
@@ -305,8 +314,11 @@ int main() {
   /* Producer Thread */
   std::thread producer([&]() {
     eventQueue.push(Event::START);
-    eventQueue.push(Event::CHECK_SUCCESS);
-    eventQueue.push(Event::UPDATE_REQUEST);
+
+    // 5초 동안 응답이 없는 상황 가정
+    std::this_thread::sleep_for(std::chrono::seconds(5));
+
+    eventQueue.push(Event::TIMEOUT);
 
     eventQueue.stop();
   });
