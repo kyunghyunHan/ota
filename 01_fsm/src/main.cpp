@@ -209,12 +209,61 @@ public:
     cv_.notify_all();
   }
 };
+class TimerManager {
 
+private:
+  EventQueue &eventQueue_;
+
+  std::thread worker_;
+  std::mutex mutex_;
+  std::condition_variable cv_;
+
+  bool cancelled_ = false;
+
+public:
+  explicit TimerManager(EventQueue &eventQueue) : eventQueue_(eventQueue) {}
+
+  ~TimerManager() { stop(); }
+
+  void start(std::chrono::milliseconds duration) {
+    stop();
+
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      cancelled_ = false;
+    }
+
+    worker_ = std::thread([this, duration]() {
+      std::unique_lock<std::mutex> lock(mutex_);
+
+      bool cancelled =
+          cv_.wait_for(lock, duration, [this]() { return cancelled_; });
+
+      if (!cancelled) {
+        eventQueue_.push(Event::TIMEOUT);
+      }
+    });
+  }
+
+  void stop() {
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      cancelled_ = true;
+    }
+
+    cv_.notify_all();
+
+    if (worker_.joinable()) {
+      worker_.join();
+    }
+  }
+};
 class OtaFSM {
 
 private:
   std::unique_ptr<IState> currentState_;
 
+  TimerManager timer_;
   std::unique_ptr<IState> createState(State state) {
     switch (state) {
 
@@ -245,6 +294,9 @@ private:
 
     auto nextState = createState(next);
 
+    /* 기존 상태 타이머 종료 */
+    timer_.stop();
+
     /* Exit Action */
     currentState_->onExit();
 
@@ -256,6 +308,12 @@ private:
 
     /* Entry Action */
     currentState_->onEntry();
+
+    /* 새로운 상태 타이머 시작 */
+    if (next == State::CHECK_VERSION) {
+
+      timer_.start(std::chrono::seconds(5));
+    }
   }
   void executeTransitionAction(State from, State to, Event event) {
     if (from == State::CHECK_VERSION && to == State::WAIT_EVENT &&
@@ -283,7 +341,8 @@ private:
   }
 
 public:
-  OtaFSM() : currentState_(createState(State::IDLE)) {
+  OtaFSM(EventQueue &eventQueue)
+      : currentState_(createState(State::IDLE)), timer_(eventQueue) {
     currentState_->onEntry();
   }
 
@@ -297,34 +356,35 @@ public:
     }
   }
 };
+int main()
+{
+    EventQueue eventQueue;
+    OtaFSM fsm(eventQueue);
 
-int main() {
-  OtaFSM fsm;
-  EventQueue eventQueue;
+    VehicleStatus vehicle = {true, true};
 
-  VehicleStatus vehicle = {true, true};
+    std::thread consumer([&]() {
 
-  std::thread consumer([&]() {
-    while (auto event = eventQueue.pop()) {
+        while (auto event = eventQueue.pop()) {
 
-      fsm.transition(event.value(), vehicle);
-    }
-  });
+            fsm.transition(event.value(), vehicle);
 
-  /* Producer Thread */
-  std::thread producer([&]() {
-    eventQueue.push(Event::START);
+            // 테스트 프로그램 종료 조건
+            if (fsm.getState() == State::ERROR ||
+                fsm.getState() == State::INSTALL) {
 
-    // 5초 동안 응답이 없는 상황 가정
-    std::this_thread::sleep_for(std::chrono::seconds(5));
+                eventQueue.stop();
+            }
+        }
+    });
 
-    eventQueue.push(Event::TIMEOUT);
+    std::thread producer([&]() {
 
-    eventQueue.stop();
-  });
+        eventQueue.push(Event::START);
+    });
 
-  producer.join();
-  consumer.join();
+    producer.join();
+    consumer.join();
 
-  return 0;
+    return 0;
 }
