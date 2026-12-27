@@ -4,6 +4,9 @@
 #include <stdexcept>
 #include <queue>
 #include <utility>
+#include <mutex>
+#include <condition_variable>
+#include <thread>
 /* 상태 정의 */
 enum class State {
     IDLE,
@@ -239,15 +242,38 @@ class EventQueue {
 private:
     std::queue<Event> queue_;
 
+    std::mutex mutex_;
+    std::condition_variable cv_;
+
+    bool stopped_ = false;
+
 public:
 
-    void push(Event event)
+    bool push(Event event)
     {
-        queue_.push(event);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+
+            if (stopped_) {
+                return false;
+            }
+
+            queue_.push(event);
+        }
+
+        cv_.notify_one();
+
+        return true;
     }
 
     std::optional<Event> pop()
     {
+        std::unique_lock<std::mutex> lock(mutex_);
+
+        cv_.wait(lock, [this]() {
+            return !queue_.empty() || stopped_;
+        });
+
         if (queue_.empty()) {
             return std::nullopt;
         }
@@ -258,9 +284,14 @@ public:
         return event;
     }
 
-    bool empty() const
+    void stop()
     {
-        return queue_.empty();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stopped_ = true;
+        }
+
+        cv_.notify_all();
     }
 };
 
@@ -343,16 +374,26 @@ int main()
 
     VehicleStatus vehicle = {true, true};
 
-    /* Event Producer */
-    eventQueue.push(Event::START);
-    eventQueue.push(Event::CHECK_SUCCESS);
-    eventQueue.push(Event::UPDATE_REQUEST);
+    std::thread consumer([&]() {
 
-    /* Event Consumer */
-    while (auto event = eventQueue.pop()) {
+        while (auto event = eventQueue.pop()) {
 
-        fsm.transition(event.value(), vehicle);
-    }
+            fsm.transition(event.value(), vehicle);
+        }
+    });
+
+    /* Producer Thread */
+    std::thread producer([&]() {
+
+        eventQueue.push(Event::START);
+        eventQueue.push(Event::CHECK_SUCCESS);
+        eventQueue.push(Event::UPDATE_REQUEST);
+
+        eventQueue.stop();
+    });
+
+    producer.join();
+    consumer.join();
 
     return 0;
 }
