@@ -2,7 +2,8 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
-
+#include <queue>
+#include <utility>
 /* 상태 정의 */
 enum class State {
     IDLE,
@@ -233,7 +234,35 @@ public:
     }
 };
 
+class EventQueue {
 
+private:
+    std::queue<Event> queue_;
+
+public:
+
+    void push(Event event)
+    {
+        queue_.push(event);
+    }
+
+    std::optional<Event> pop()
+    {
+        if (queue_.empty()) {
+            return std::nullopt;
+        }
+
+        Event event = queue_.front();
+        queue_.pop();
+
+        return event;
+    }
+
+    bool empty() const
+    {
+        return queue_.empty();
+    }
+};
 
 class OtaFSM {
 
@@ -310,14 +339,20 @@ public:
 int main()
 {
     OtaFSM fsm;
+    EventQueue eventQueue;
 
     VehicleStatus vehicle = {true, true};
 
-    fsm.transition(Event::START, vehicle);
+    /* Event Producer */
+    eventQueue.push(Event::START);
+    eventQueue.push(Event::CHECK_SUCCESS);
+    eventQueue.push(Event::UPDATE_REQUEST);
 
-    fsm.transition(Event::CHECK_SUCCESS, vehicle);
+    /* Event Consumer */
+    while (auto event = eventQueue.pop()) {
 
-    fsm.transition(Event::UPDATE_REQUEST, vehicle);
+        fsm.transition(event.value(), vehicle);
+    }
 
     return 0;
 }
